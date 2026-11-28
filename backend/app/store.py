@@ -43,6 +43,14 @@ class Store:
                 self._locks[key] = threading.Lock()
             return self._locks[key]
 
+    def entry_lock(self, module: str, entry_id: int) -> threading.Lock:
+        """返回单条记录的操作锁，供服务层串行化「读-判-写」。
+
+        归还是否允许、停用是否已经办结，都必须和状态写入在同一把锁内判断，
+        否则同一台设备的归还与校准停用会互相覆盖。
+        """
+        return self._get_lock(f"{module}:{entry_id}")
+
     def module_names(self) -> list[str]:
         return sorted(self._tables)
 

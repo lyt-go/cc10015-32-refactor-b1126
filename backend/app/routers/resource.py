@@ -45,9 +45,30 @@ def module_snapshot(module: str) -> dict[str, Any]:
         cross["total_registry_samples"] = len(registry_rows)
     elif module == "instrument_calib":
         equip_rows = store.rows("equipment_manifest")
-        disabled = sum(1 for r in equip_rows if r.get("calib_failed"))
-        cross["disabled_equipment"] = disabled
+        disabled = [r for r in equip_rows if r.get("calib_failed")]
+        cross["disabled_equipment"] = len(disabled)
         cross["total_equipment"] = len(equip_rows)
+        # 设备清单的停用结果：已有不合格联动 + 归还先办结时仍待补的校准处置。
+        cross["calibration_disabled"] = sum(
+            1 for r in equip_rows if r.get("closure_source") == "instrument_calib"
+        )
+        cross["disabled_equipment_detail"] = [
+            {
+                "设备名称": r.get("设备名称", ""),
+                "status": r.get("status"),
+                "closure_source": r.get("closure_source"),
+                "closure_action": r.get("closure_action"),
+                "closure_reason": r.get("closure_reason"),
+                "calib_reason": r.get("calib_reason"),
+                "disable_reason": r.get("disable_reason"),
+                "calib_pending": bool(r.get("calib_pending")),
+            }
+            for r in disabled
+        ]
+        pending_handover = [r for r in equip_rows if r.get("calib_pending")]
+        cross["pending_calibration"] = len(pending_handover)
+        cross["handover_owner"] = "instrument_calib" if pending_handover else None
+        cross["pending_equipment"] = [r.get("设备名称", "") for r in pending_handover]
     elif module == "data_transfer":
         compile_rows = store.rows("results_compile")
         complete = sum(1 for r in compile_rows if r.get("transfer_complete"))
@@ -72,6 +93,10 @@ def module_snapshot(module: str) -> dict[str, Any]:
         calib_rows = store.rows("instrument_calib")
         failed_calibs = sum(1 for r in calib_rows if r.get("status") == "不合格")
         cross["failed_calibrations"] = failed_calibs
+        handover = service.handover_summary()
+        cross["pending_calibration"] = handover["pending_calibration"]
+        cross["handover_owner"] = "instrument_calib" if handover["pending_calibration"] else None
+        cross["handover"] = handover
     elif module == "crew_schedule":
         diving_rows = store.rows("diving_ops")
         aborted_dives = sum(1 for r in diving_rows if r.get("status") == "已中止")
